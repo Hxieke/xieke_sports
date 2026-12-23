@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跃练 · 手机预览</title>
+<link rel="icon" href="/ridge.webp">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 Arial,"Microsoft YaHei",sans-serif;color:#18352f;background:#edf2ef}
+header,.controls,button,a,.brand,.logo{display:flex;align-items:center}
+header{height:68px;justify-content:space-between;gap:20px;padding:0 3vw;background:white;border-bottom:1px solid #dfe7e2}
+.brand{font-weight:700;font-size:20px;gap:10px;white-space:nowrap}
+.logo{align-items:end;gap:2px;transform:skew(-20deg)}
+.logo i{width:6px;height:18px;background:#105c4d}
+.logo i:nth-child(2){height:22px}
+.logo i:last-child{background:#86b8a5}
+.brand span{color:#637970;font-size:13px;font-weight:400;border-left:1px solid #dae3df;padding-left:14px;margin-left:4px}
+.controls{gap:8px}
+button,select,a{color:inherit;font:inherit;cursor:pointer;padding:0 12px;height:38px;border:1px solid #d9e2dd;background:#fff;border-radius:10px;text-decoration:none;gap:7px;justify-content:center}
+button{width:38px;padding:0}
+button:hover,select:hover{background:#edf5f0}
+a{background:#105c4d;color:#fff;border-color:transparent}
+a:hover{background:#0a483d}
+svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{position:relative;height:calc(100vh - 68px);display:grid;place-items:center;overflow:hidden;background-image:radial-gradient(#1f59461a .8px,transparent .9px);background-size:18px 18px}
+#phone{position:absolute;transform-origin:50% 50%;border-radius:36px;box-shadow:0 0 0 5px #22332e,0 0 0 7px #67746e,0 22px 60px #122e2330;overflow:hidden;background:white}
+iframe{border:0;display:block;height:100%;width:100%}
+@media(max-width:790px){.brand span{display:none}header{gap:8px;padding:0 14px}}
+@media(max-width:600px){header{display:none}main{height:100vh;height:100dvh}#phone{border-radius:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo"><i></i><i></i><i></i></div>跃练<span>手机预览</span></div>
+  <div class="controls">
+    <select id="size" aria-label="手机视口尺寸">
+      <option value="360x800">360 × 800</option>
+      <option value="390x844">390 × 844</option>
+      <option value="393x873" selected>393 × 873</option>
+      <option value="412x915">412 × 915</option>
+      <option value="430x932">430 × 932</option>
+    </select>
+    <button id="rotate" aria-label="横竖屏切换" title="横竖屏切换"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(-40 12 12)"/><path d="M3 14a9 9 0 0 0 6 7H4m17-11a9 9 0 0 0-6-7h5"/></svg></button>
+    <button id="refresh" aria-label="刷新预览" title="刷新预览"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+    <a href="/" target="_blank" rel="noopener">原网页<svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+  </div>
+</header>
+<main><div id="phone"><iframe title="跃练训练日记" src="/"></iframe></div></main>
+<script>
+const phone=document.querySelector('#phone')
+const size=document.querySelector('#size')
+const viewport=document.querySelector('main')
+let landscape=false
+function fit(){
+  const w=viewport.clientWidth,h=viewport.clientHeight
+  let [width,height]=size.value.split('x').map(Number)
+  if(landscape)[width,height]=[height,width]
+  const mobile=matchMedia('(max-width:600px)').matches
+  const scale=mobile?1:Math.min((w-48)/width,(h-48)/height,1)
+  Object.assign(phone.style,{width:(mobile?w:width)+'px',height:(mobile?h:height)+'px',transform:'scale('+scale+')'})
+}
+size.addEventListener('change',fit)
+document.querySelector('#rotate').onclick=()=>{landscape=!landscape;fit()}
+document.querySelector('#refresh').onclick=()=>document.querySelector('iframe').contentWindow.location.reload()
+window.addEventListener('resize',fit)
+fit()
+</script>
+</body>
+</html>

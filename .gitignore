@@ -1,0 +1,13 @@
+.build/
+.signing/
+*.apk
+*.jks
+*.p12
+*.apk.idsig
+node_modules/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+
