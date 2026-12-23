@@ -31,13 +31,12 @@ const clock=n=>(n>=3600?pad(Math.floor(n/3600))+':':'')+pad(Math.floor(n/60)%60)
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9)
 const key='yuelian.v1'
 const android=window.Diary
-const initial=()=>({version:1,records:[],custom:[],motion:true,favorites:[],plans:{}})
-let db=initial(), day=today(), tab=0, modal='', category='全部', query='', month, draft, pending, period=7
-function load() {
+const initial=()=>({version:1,records:[],custom:[],motion:true,favorites:[],plans:{},planTemplates:[]})
+let db=readDatabase(), day=today(), tab=0, modal='', category='全部', query='', month, draft, pending, period=7
+function readDatabase() {
   const raw=android?android.read():localStorage.getItem(key)
-  if(raw)db={...initial(),...JSON.parse(raw)}
+  return raw?{...initial(),...JSON.parse(raw)}:initial()
 }
-load()
 function commit(next) {
   try {
     const json=JSON.stringify(next)
@@ -244,11 +243,16 @@ function render(reset=false){
   if(reset)window.scrollTo(0,0)
 }
 function dialog(kind,title,body){
+  if(kind.startsWith('template')||modal.startsWith('template')){
+    page.toggleAttribute('inert',kind.startsWith('template'))
+    nav.toggleAttribute('inert',kind.startsWith('template'))
+  }
   modal=kind;sheet.dataset.view=kind;overlay.hidden=false;document.body.classList.add('locked')
-  sheet.innerHTML=`<div class="heading sheetTitle"><h2>${title}</h2>${round('back','x','关闭')}</div>${body}`
+  sheet.innerHTML=`<div class="heading sheetTitle"><h2 id="sheetHeading">${title}</h2>${round('back','x','关闭')}</div>${body}`
   sheet.scrollTop=0;tick()
 }
 function close(){
+  if(modal.startsWith('template')){page.removeAttribute('inert');nav.removeAttribute('inert')}
   modal='';pickerState=null;overlay.hidden=true;sheet.innerHTML='';document.body.classList.remove('locked')
 }
 function calendar(){
@@ -450,7 +454,9 @@ window.restoreBackup=raw=>{
     data.custom=data.custom.map(({id,name,seconds})=>({id,name,type:'自定义',i:-1,seconds}))
     data.favorites=[...new Set(data.favorites)]
     if(data.plans===undefined)data.plans={}
-    if(!validBackupPlans(data.plans,new Map([...byId,...data.custom.map(ex=>[ex.id,ex])])))throw Error()
+    if(data.planTemplates===undefined)data.planTemplates=[]
+    const exercisesById=new Map([...byId,...data.custom.map(ex=>[ex.id,ex])])
+    if(!validBackupPlans(data.plans,exercisesById)||!validBackupTemplates(data.planTemplates,exercisesById,validId))throw Error()
     pending=data
     dialog('restore','恢复备份？',`<p class="hint">将用备份的 ${data.records.length} 条记录替换当前全部数据，无法撤销。</p>`+btn('restore','确认替换','primary wide'))
   }catch{notify('不是有效的跃练备份')}
@@ -463,6 +469,7 @@ function choose(){
   dialog('choose',timed?'计时动作 · '+clock(elapsed()):'选择动作',library())
 }
 function goBack(){
+  if(modal.startsWith('template'))return backFromPlanTemplate()
   if(modal==='planPick'){showPlanEditor();return}
   if(modal==='timer'&&timerReturn)return returnEditor()
   if(modal==='delete'||modal==='guide'){returnEditor();return}
@@ -487,11 +494,16 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('submit',e=>{
   if(e.target.id==='planForm'){e.preventDefault();savePlan()}
+  if(e.target.dataset.templateForm){e.preventDefault();savePlanTemplate(e.target)}
 })
 document.addEventListener('focusin',e=>{if(e.target.type==='number')e.target.select()})
-document.addEventListener('keydown',e=>{if(e.key==='Escape')goBack()})
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')goBack()
+  if(e.key==='Tab'&&modal.startsWith('template'))keepTemplateFocus(e)
+})
 document.addEventListener('click',e=>{
   if(e.target===overlay)return goBack()
+  if(modal.startsWith('template')&&!sheet.contains(e.target))return
   const button=e.target.closest('button')
   if(!button||!button.dataset.do)return
   const [a,b]=button.dataset.do.split(':')
@@ -507,6 +519,14 @@ document.addEventListener('click',e=>{
     case 'planRemove':if(readPlanRows(+b))showPlanEditor();break
     case 'planSave':savePlan();break
     case 'planLog':logFromPlan(b);break
+    case 'templateList':showPlanTemplates();break
+    case 'templateSave':showSavePlanTemplate();break
+    case 'templateDetail':showPlanTemplate(b);break
+    case 'templateRename':showRenamePlanTemplate();break
+    case 'templateApply':applyPlanTemplate();break
+    case 'templateReplace':applyPlanTemplate(true);break
+    case 'templateDelete':deletePlanTemplate();break
+    case 'templateDeleteConfirm':deletePlanTemplate(true);break
     case 'calendar':month=day.slice(0,7);calendar();break
     case 'prev':if(month>'1900-01'){month=shift(month+'-01',-1).slice(0,7);calendar()}break
     case 'next':if(month<'9999-12'){month=shift(month+'-01',32).slice(0,7);calendar()}break

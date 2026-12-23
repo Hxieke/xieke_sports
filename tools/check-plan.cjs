@@ -4,7 +4,8 @@ const { chromium } = require('playwright')
 ;(async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME })
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 825 }, isMobile: true, hasTouch: true })
+    const context = await browser.newContext({ viewport: { width: 390, height: 825 }, isMobile: true, hasTouch: true })
+    const page = await context.newPage()
     page.setDefaultTimeout(5000)
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -59,8 +60,170 @@ const { chromium } = require('playwright')
     await page.evaluate(json => restoreBackup(json), backup)
     await click('restore')
     assert.equal(await page.innerText('.planCount'), '2/2')
+
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('yuelian.v1')))
+    const chooseDay = async target => {
+      const visible = await page.locator('.week [data-do="day:' + target + '"]').count()
+      if (!visible) {
+        await click('calendar')
+        const selected = await page.evaluate(() => day)
+        if (target.slice(0, 7) > selected.slice(0, 7)) await click('next')
+        if (target.slice(0, 7) < selected.slice(0, 7)) await click('prev')
+      }
+      await page.locator((visible ? '.week' : '.calendar') + ' [data-do="day:' + target + '"]').click()
+    }
+    const submit = action => page.locator('[data-template-form="' + action + '"] [type=submit]').click()
+    const original = await stored()
+    await click('tab:1')
+    await click('custom')
+    await page.fill('#custom', '自定义训练')
+    await click('create')
+    const customId = (await stored()).custom[0].id
+    await click('back')
+    await click('tab:0')
+    await click('templateList')
+    assert.match(await page.innerText('#overlay section'), /还没有训练模板/)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.do), 'templateList')
+    await click('plan')
+    await page.fill('[name=kg]', '27.5')
+    await add('自定义训练', customId)
+    await click('templateSave')
+    await page.fill('#templateName', 'A'.repeat(25))
+    await submit('create')
+    assert.match(await page.innerText('#templateNameError'), /1–24/)
+    await page.fill('#templateName', '  Push A  ')
+    await page.evaluate(() => {
+      window.writeForTest = Storage.prototype.setItem
+      Storage.prototype.setItem = () => { throw new Error('storage unavailable') }
+    })
+    try {
+      await submit('create')
+      assert.match(await page.innerText('#toast'), /保存失败/)
+      assert.equal(await page.inputValue('#templateName'), '  Push A  ')
+      assert.deepEqual((await stored()).planTemplates, [])
+    } finally {
+      await page.evaluate(() => { Storage.prototype.setItem = window.writeForTest })
+    }
+    await submit('create')
+    assert.equal(await page.locator('[name=kg]').first().inputValue(), '27.5')
+    const [{id: templateId, name, entries}] = (await stored()).planTemplates
+    assert.equal(name, 'Push A')
+    assert.deepEqual(entries.map(entry => entry.ex), ['squat', 'plank', customId])
+    assert.equal(entries[1].seconds, 45)
+    assert.deepEqual((await stored()).plans, original.plans)
+    await click('templateSave')
+    await page.fill('#templateName', 'push a')
+    await submit('create')
+    assert.match(await page.innerText('#templateNameError'), /已有同名模板/)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.do), 'templateSave')
+    await click('back')
+
+    await chooseDay(tomorrow)
+    await click('templateList')
+    assert.match(await page.innerText('[data-do="templateDetail:' + templateId + '"]'), /3 个动作/)
+    await click('templateDetail:' + templateId)
+    assert.match(await page.innerText('#overlay section .planRows'), /27.5 kg · 2 组 × 8 次/)
+    await click('templateApply')
+    assert.deepEqual((await stored()).plans[tomorrow], entries)
+    assert.deepEqual((await stored()).records, original.records)
+    await page.reload()
+    await click('templateList')
+    await click('templateDetail:' + templateId)
+    await click('templateApply')
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), '取消')
+    await page.keyboard.press('Escape')
+    assert.deepEqual((await stored()).plans[current], original.plans[current])
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.do), 'templateApply')
+    await click('templateApply')
+    await click('templateReplace')
+    assert.deepEqual((await stored()).plans[current], entries)
+    assert.deepEqual((await stored()).records, original.records)
+
+    await click('plan')
+    await page.locator('[name=kg]').first().fill('30')
+    await click('templateSave')
+    await page.selectOption('#templateUpdate', templateId)
+    await submit('update')
+    assert.equal((await stored()).planTemplates[0].entries[0].kg, 30)
+    assert.equal((await stored()).plans[current][0].kg, 27.5)
+    await page.locator('[name=kg]').first().fill('32')
+    await click('planSave')
+    assert.equal((await stored()).plans[current][0].kg, 32)
+    assert.equal((await stored()).planTemplates[0].entries[0].kg, 30)
+    assert.deepEqual((await stored()).plans[tomorrow], entries)
+    await click('templateList')
+    await click('templateDetail:' + templateId)
+    await click('templateRename')
+    await page.fill('#templateName', '<推日 & A>')
+    await submit('rename')
+    assert.equal(await page.innerText('#sheetHeading'), '<推日 & A>')
+    const withTemplates = await stored()
+    await click('templateDelete')
+    await page.keyboard.press('Escape')
+    assert.deepEqual((await stored()).planTemplates, withTemplates.planTemplates)
+    await click('templateDelete')
+    await click('templateDeleteConfirm')
+    assert.deepEqual((await stored()).planTemplates, [])
+    assert.deepEqual((await stored()).plans, withTemplates.plans)
+    await click('back')
+
+    const legacy = {...withTemplates}
+    delete legacy.planTemplates
+    for (const data of [withTemplates, legacy]) {
+      await page.evaluate(data => restoreBackup(JSON.stringify(data)), data)
+      await click('restore')
+      assert.deepEqual((await stored()).planTemplates, data.planTemplates || [])
+      assert.deepEqual((await stored()).plans, data.plans)
+    }
+    const invalid = {...withTemplates, planTemplates: [
+      ...withTemplates.planTemplates, {...withTemplates.planTemplates[0], id:'other', name:'<推日 & a>'}
+    ]}
+    await page.evaluate(data => restoreBackup(JSON.stringify(data)), invalid)
+    assert.match(await page.innerText('#toast'), /不是有效的跃练备份/)
+    assert.deepEqual((await stored()).planTemplates, [])
+
+    await page.evaluate(data => restoreBackup(JSON.stringify(data)), withTemplates)
+    await click('restore')
+    const target = await page.evaluate(() => shift(today(), 2))
+    await chooseDay(target)
+    await click('templateList')
+    await click('templateDetail:' + templateId)
+    const secondTab = await context.newPage()
+    const writeFromSecondTab = (kg, note) => secondTab.evaluate(({target, kg, note}) => {
+      const latest = JSON.parse(localStorage.getItem('yuelian.v1'))
+      if (kg !== null) latest.plans[target] = [{...latest.planTemplates[0].entries[0], kg}]
+      latest.records[0].note = note
+      localStorage.setItem('yuelian.v1', JSON.stringify(latest))
+    }, {target, kg, note})
+    try {
+      await secondTab.goto(page.url())
+      await writeFromSecondTab(50, '另一标签页新增计划')
+      await click('templateApply')
+      assert.equal(await page.innerText('#sheetHeading'), '替换每日计划？')
+      assert.equal((await stored()).plans[target][0].kg, 50)
+      await page.keyboard.press('Escape')
+      assert.equal((await stored()).plans[target][0].kg, 50)
+
+      await click('templateApply')
+      await writeFromSecondTab(55, '确认期间改了目标')
+      await click('templateReplace')
+      assert.match(await page.innerText('#sheetHeading'), /每日计划已变更/)
+      assert.equal((await stored()).plans[target][0].kg, 55)
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), '取消')
+
+      await writeFromSecondTab(null, '确认期间更新的训练备注')
+      await click('templateReplace')
+      const final = await stored()
+      assert.deepEqual(final.plans[target], withTemplates.planTemplates[0].entries)
+      assert.deepEqual(final.plans[current], withTemplates.plans[current])
+      assert.equal(final.records[0].note, '确认期间更新的训练备注')
+    } finally {
+      await secondTab.close()
+    }
     assert.deepEqual(errors, [])
-    console.log('OK: plan targets, partial progress, duration, future dates, removal, backup and reload')
+    console.log('OK: plans, templates, two-tab confirmation, backup compatibility and storage failure')
   } finally {
     await browser.close()
   }

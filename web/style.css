@@ -152,6 +152,7 @@ input[type=number]::-webkit-inner-spin-button{appearance:none}
 .again{border-radius:12px;padding:0 11px;font-size:13px;font-weight:600;min-height:39px}
 .planCount{color:var(--muted);font-size:13px;letter-spacing:0;font-weight:500;margin-left:6px}
 .planLink{color:var(--green);min-height:40px}
+.planLinks{display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:12px}
 .planCreate{margin-top:0}
 .planRow{display:flex;width:100%;min-height:70px;gap:10px;align-items:center;justify-content:flex-start;text-align:left;padding:7px 0}
 .planRows>.planRow+.planRow{border-top:1px solid var(--line)}
@@ -168,6 +169,22 @@ input[type=number]::-webkit-inner-spin-button{appearance:none}
 .planFields label{font-size:13px;color:var(--muted);font-weight:500}
 .planFields input{display:block;width:100%;height:42px;border-radius:10px;background:var(--soft);padding:0 9px;margin-top:4px;color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
 #planForm+.new{margin-top:4px}
+section[data-view^="template"] .sheetTitle h2{min-width:0;overflow-wrap:anywhere;letter-spacing:0}
+.templateForm{display:grid;gap:8px;margin:12px 0}
+.templateForm+.templateForm{border-top:1px solid var(--line);padding-top:16px}
+.templateForm label{font-weight:600}
+.templateForm select{font:inherit;color:var(--ink);width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:0 10px}
+.templateForm .new{margin:0}
+#templateNameError{color:#995044}
+#templateNameError:empty{margin-top:-8px}
+.templateManage{justify-content:flex-end;margin-top:8px}
+.templateManage button{min-width:44px;min-height:44px}
+.templateApply{width:100%}
+.templateApply .planDate{padding-bottom:6px}
+.templateConfirm{display:flex;gap:8px;margin-top:16px}
+.templateConfirm .new{width:auto;flex:1;margin:0}
+.templateConfirm .primary{flex:1}
+section[data-view^="template"] :is(button,input,select):focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .empty,.hint{text-align:center;color:var(--muted);font-size:14px;padding:30px 0;grid-column:1/-1}
 .grid{background:var(--soft);gap:0;border-radius:18px;overflow:hidden}
 .metric{display:flex;flex-direction:column;gap:6px;min-height:100px;justify-content:center;padding:12px 18px}
